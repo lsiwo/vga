@@ -10,7 +10,8 @@ module tb_vga_capture_pipeline;
     wire frame_complete, overflow, frame_start_rejected;
     wire [31:0] frame_pixel_count;
     wire [6:0] fifo_level;
-    integer received=0, errors=0, line, col, timeout_cycles=0;
+    integer received=0, errors=0, line, col, start_seen=0, done_seen=0;
+    reg complete_seen=0;
 
     always #5 clk=~clk;
     vga_capture_pipeline #(
@@ -33,30 +34,33 @@ module tb_vga_capture_pipeline;
             if(write_data !== 32'h0012_3456) errors=errors+1;
             received=received+1;
         end
-        timeout_cycles=timeout_cycles+1;
-        if(timeout_cycles>2000) begin
-            $display("FAIL: integration test timeout");
-            $fatal(1);
-        end
+        if(dut.frame_start) start_seen=start_seen+1;
+        if(dut.frame_done) done_seen=done_seen+1;
+        if(frame_complete) complete_seen=1;
     end
 
+    task tick;
+        begin @(posedge clk); #1; end
+    endtask
+
     initial begin
-        repeat(4) @(negedge clk);
+        repeat(4) tick();
         reset_n=1;
-        vsync_n=0;
-        repeat(2) @(negedge clk);
-        vsync_n=1;
-        repeat(2) @(negedge clk);
+        vsync_n=0; repeat(2) tick();
+        vsync_n=1; repeat(2) tick();
 
         for(line=0;line<VT;line=line+1) begin
-            hsync_n=0;
-            repeat(HS) @(negedge clk);
+            hsync_n=0; repeat(HS) tick();
             hsync_n=1;
-            for(col=HS;col<HT;col=col+1) @(negedge clk);
+            for(col=HS;col<HT;col=col+1) tick();
         end
+        repeat(12) tick();
 
-        wait(frame_complete==1'b1);
-        @(negedge clk);
+        if(!complete_seen || start_seen!=1 || done_seen!=1) begin
+            $display("FAIL: frame markers start=%0d done=%0d complete=%b captured=%0d fifo=%0d",
+                     start_seen,done_seen,complete_seen,dut.captured_pixels,fifo_level);
+            $fatal(1);
+        end
         if(received != HA*VA) errors=errors+1;
         if(frame_pixel_count != HA*VA) errors=errors+1;
         if(overflow || frame_start_rejected || fifo_level!=0) errors=errors+1;
@@ -66,5 +70,11 @@ module tb_vga_capture_pipeline;
         end
         $display("PASS: integrated crop + FIFO writer captured %0d pixels",received);
         $finish;
+    end
+
+    initial begin
+        #100000;
+        $display("FAIL: integration test timeout");
+        $fatal(1);
     end
 endmodule

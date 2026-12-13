@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; media-src blob:; img-src blob: data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>VGA Capture · USB-прототип</title>
+<style>
+:root{color-scheme:dark;font:16px system-ui;background:#101722;color:#ecf2fa}
+body{max-width:980px;margin:2rem auto;padding:0 1rem}
+h1{margin-bottom:.4rem}p{color:#b6c5d8;line-height:1.5}
+.box{padding:1rem;background:#192638;border:1px solid #364967;border-radius:12px}
+.controls{display:flex;flex-wrap:wrap;gap:.6rem;align-items:center}
+button,select{font:inherit;padding:.5rem .65rem;border-radius:7px;border:1px solid #566d8b;background:#23364e;color:inherit}
+button:enabled{cursor:pointer}button:disabled{opacity:.5}
+select{max-width:100%}video{width:100%;max-height:65vh;min-height:12rem;background:#090c11;border-radius:8px}
+#status{min-height:1.6em}.notice{font-size:.9rem}a{color:#a2ddff}
+</style>
+<header><h1>VGA Capture</h1><p>USB-прототип · живой предпросмотр и снимок PNG</p></header>
+<main class="box">
+  <div class="controls">
+    <label for="device">Видеовход</label>
+    <select id="device"><option value="">По умолчанию</option></select>
+    <button id="start">Подключить</button>
+    <button id="stop" disabled>Отключить</button>
+    <button id="snap" disabled>Сохранить PNG</button>
+  </div>
+  <p id="status" role="status" aria-live="polite">Не подключено. Выбери USB-вход, если он уже виден в списке.</p>
+  <video id="preview" aria-label="Предпросмотр видео" autoplay muted playsinline></video>
+  <p class="notice">Подключение: свой VGA-источник → активный VGA→HDMI (направление важно) → HDMI-вход USB-устройства захвата UVC → ПК. Если браузер открыл веб-камеру, выбери USB-вход в списке и снова нажми «Подключить». Звук не запрашивается. Страница ничего не отправляет в интернет.</p>
+</main>
+<script>
+"use strict";
+const byId = id => document.getElementById(id);
+const video = byId("preview"), select = byId("device"), status = byId("status");
+const start = byId("start"), stop = byId("stop"), snap = byId("snap");
+const media = navigator.mediaDevices;
+let stream = null, busy = false;
+let frameTimer = 0;
+
+function closeStream() {
+  clearTimeout(frameTimer);
+  const previous = stream;
+  stream = null;
+  video.srcObject = null;
+  if (previous) previous.getTracks().forEach(track => track.stop());
+  stop.disabled = true;
+  snap.disabled = true;
+}
+function reportVideo() {
+  if (!stream || !video.videoWidth || video.readyState < 2) return;
+  clearTimeout(frameTimer);
+  const track = stream.getVideoTracks()[0];
+  const fps = track.getSettings().frameRate;
+  const configured = Number.isFinite(fps) ? " · режим " + Math.round(fps) + " кадр/с" : "";
+  status.textContent = (track.label || "Видеовход") + " · " +
+    video.videoWidth + "×" + video.videoHeight + configured;
+  snap.disabled = false;
+}
+async function refresh(preferred) {
+  if (!media) return;
+  const devices = (await media.enumerateDevices()).filter(d => d.kind === "videoinput");
+  const selected = preferred ?? select.value;
+  select.replaceChildren(new Option("По умолчанию", ""));
+  devices.filter(d => d.deviceId).forEach((d, i) =>
+    select.add(new Option(d.label || "Видеовход " + (i + 1), d.deviceId)));
+  if (selected && [...select.options].some(o => o.value === selected)) select.value = selected;
+}
+function errorText(err) {
+  return ({
+    NotAllowedError: "Нет доступа к видео. Разреши камеру для этой страницы в браузере и в Windows.",
+    NotFoundError: "Видеовход не найден. Подключи USB-захват и повтори.",
+    NotReadableError: "Не удалось открыть видеовход. Закрой OBS, Teams или другое приложение, которое его использует.",
+    OverconstrainedError: "Выбранный вход недоступен. Переподключи USB-захват или выбери другой вход."
+  })[err.name] || "Не удалось открыть видео: " + (err.message || err.name);
+}
+async function openStream() {
+  if (busy || !media || !media.getUserMedia) return;
+  const chosen = select.value;
+  closeStream();
+  busy = true; start.disabled = true;
+  status.textContent = "Открываю видеовход…";
+  try {
+    const constraints = chosen ? {deviceId: {exact: chosen}} : {};
+    stream = await media.getUserMedia({audio: false, video: constraints});
+    const track = stream.getVideoTracks()[0];
+    track.addEventListener("ended", () => {
+      if (stream && stream.getVideoTracks()[0] === track) {
+        closeStream();
+        status.textContent = "Видеовход отключился. Подключи его снова.";
+      }
+    });
+    video.srcObject = stream;
+    stop.disabled = false;
+    frameTimer = setTimeout(() => {
+      if (stream && snap.disabled)
+        status.textContent = "Вход открыт, но кадры не поступают. Проверь VGA→HDMI и сигнал источника.";
+    }, 3000);
+    video.play().catch(() => {
+      if (stream) status.textContent = "Браузер приостановил предпросмотр. Переподключи видеовход.";
+    });
+    refresh(track.getSettings().deviceId).catch(() => {});
+  } catch (err) {
+    closeStream(); status.textContent = errorText(err);
+    refresh().catch(() => {});
+  } finally {
+    busy = false; start.disabled = false;
+  }
+}
+video.addEventListener("loadeddata", reportVideo);
+video.addEventListener("resize", reportVideo);
+start.addEventListener("click", openStream);
+stop.addEventListener("click", () => {
+  closeStream(); status.textContent = "Отключено.";
+});
+snap.addEventListener("click", () => {
+  if (!stream || !video.videoWidth || video.readyState < 2) return;
+  const canvas = document.createElement("canvas");
+  canvas.width = video.videoWidth;
+  canvas.height = video.videoHeight;
+  canvas.getContext("2d").drawImage(video, 0, 0);
+  canvas.toBlob(blob => {
+    if (!blob) { status.textContent = "Не удалось сохранить кадр."; return; }
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "vga-" + new Date().toISOString().replace(/[:.]/g, "-") + ".png";
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1500);
+  }, "image/png");
+});
+if (!media || !media.getUserMedia) {
+  start.disabled = true;
+  status.textContent = "В этом браузере нет доступа к видеовходу. Открой файл в актуальном Chrome или Edge.";
+} else {
+  refresh().catch(() => {});
+  media.addEventListener("devicechange", () => refresh().catch(() => {}));
+}
+window.addEventListener("pagehide", closeStream);
+</script>
+</html>

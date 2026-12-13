@@ -1,23 +1,33 @@
-# FPGA capture core
+# FPGA capture pipeline
 
-Параметризуемый synchronous active-video capture core и self-checking testbench.
+This folder contains synthesizable RTL blocks and self-checking simulation testbenches.
 
-- RGB ADC outputs: 8 bit/channel, synchronous to pixel_clk.
-- HSYNC/VSYNC: active-low, aligned to pixel_clk before entering the core.
-- Cropping: 640x480 active window for standard 640x480@60 timing.
-- Outputs: pixel_valid, pixel_x/y, RGB, frame_start/frame_done, captured_pixels.
+## Active-video crop core
 
-## Clock recovery is external
+The core samples 8-bit RGB inputs on a supplied pixel clock, aligns active-low HSYNC/VSYNC through two flip-flops, crops the 640x480 active window, and emits pixel coordinates plus frame markers.
 
-Модуль не восстанавливает pixel clock. Для реальной платы нужны три одновременных видеоканала ADC, подходящий clock/PLL, корректные IO-levels и frame buffer. Не подключайте аналоговый VGA напрямую к FPGA.
+The pixel clock is external. The module does not recover the VGA clock or sample analog RGB itself.
 
-Default timing: 25.175 MHz; horizontal 96 sync + 48 back porch + 640 active + 16 front porch = 800 clocks; vertical 2 sync + 33 back porch + 480 active + 10 front porch = 525 lines.
+## Frame writer
+
+vga_frame_writer accepts the cropped 24-bit pixel stream and queues pixels in a small synchronous FIFO. It exposes a generic memory-controller handshake:
+
+- write_valid / write_ready
+- write_addr (byte address, increments by 4)
+- write_data (0x00RRGGBB)
+- frame_complete after the final queued write has been accepted
+- overflow and frame_start_rejected error flags
+- frame_pixel_count for the current/last frame
+
+This is not a DDR3 controller. It is the boundary between the pixel pipeline and a board-specific memory subsystem. A production integration must connect it to a verified DDR3 controller, implement ping-pong frame buffers and ensure the FIFO cannot overflow at the selected memory bandwidth.
 
 ## Simulation
 
-Install Icarus Verilog:
+Install Icarus Verilog and run:
 
-    iverilog -g2012 -o tb_capture tb/tb_vga_capture_core.v rtl/vga_capture_core.v
+    iverilog -g2012 -Wall -o tb_capture tb/tb_vga_capture_core.v rtl/vga_capture_core.v
     vvp tb_capture
+    iverilog -g2012 -Wall -o tb_writer tb/tb_vga_frame_writer.v rtl/vga_frame_writer.v
+    vvp tb_writer
 
-Testbench uses a reduced timing profile. Board-specific pin constraints and top-level are deferred until the exact FPGA board and ADC module are selected.
+The tests use reduced timing profiles and synthetic pixels. They validate RTL logic only, not a physical VGA signal or DDR3 board.

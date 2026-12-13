@@ -70,8 +70,13 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y iverilog
-      - name: Compile and run VGA capture testbench
+      - name: Compile and run VGA capture core testbench
         working-directory: fpga
         run: |
           iverilog -g2012 -Wall -o tb_capture tb/tb_vga_capture_core.v rtl/vga_capture_core.v
           vvp tb_capture
+      - name: Compile and run frame writer testbench
+        working-directory: fpga
+        run: |
+          iverilog -g2012 -Wall -o tb_writer tb/tb_vga_frame_writer.v rtl/vga_frame_writer.v
+          vvp tb_writer

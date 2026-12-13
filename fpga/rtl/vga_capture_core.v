@@ -50,12 +50,18 @@ module vga_capture_core #(
             blue_d1 <= blue; blue_d2 <= blue_d1;
             pixel_valid <= 1'b0; frame_start <= 1'b0; frame_done <= 1'b0;
             if (vsync_fall) begin
+                // A new VSYNC can arrive before the last expected HSYNC.
+                // Close the active frame so the writer can drain and recover.
+                frame_done <= in_active_frame;
                 line_count <= 0; h_count <= 0;
                 in_active_frame <= 1'b0; captured_pixels <= 0;
             end else if (hsync_fall) begin
                 h_count <= 0;
                 if (line_count < 11'd2047) line_count <= line_count + 1'b1;
-                if (line_count == V_ACTIVE_END - 1) frame_done <= 1'b1;
+                if (in_active_frame && line_count == V_ACTIVE_END - 1) begin
+                    frame_done <= 1'b1;
+                    in_active_frame <= 1'b0;
+                end
             end else begin
                 if (h_count < H_TOTAL) h_count <= h_count + 1'b1;
                 if (line_count == V_ACTIVE_START &&

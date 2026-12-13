@@ -46,7 +46,6 @@ volatile uint32_t s_hsync_count = 0;
 volatile uint32_t s_vsync_count = 0;
 
 uint32_t s_sequence = 0;
-uint32_t s_total_adc_samples = 0;
 uint32_t s_interval_adc_samples = 0;
 uint32_t s_decimation_counter = 0;
 uint16_t s_min[3] = {0xFFFF, 0xFFFF, 0xFFFF};
@@ -206,7 +205,11 @@ esp_err_t configure_adc_pattern(uint8_t index, int gpio_num) {
         return err == ESP_OK ? ESP_ERR_INVALID_ARG : err;
     }
 
+#if VGA_ADC_ATTENUATION_DB == 12
     s_adc_pattern[index].atten = ADC_ATTEN_DB_12;
+#else
+#error "Unsupported VGA_ADC_ATTENUATION_DB for this firmware target"
+#endif
     s_adc_pattern[index].channel = static_cast<uint8_t>(channel);
     s_adc_pattern[index].unit = static_cast<uint8_t>(ADC_UNIT_1);
     s_adc_pattern[index].bit_width = SOC_ADC_DIGI_MAX_BITWIDTH;
@@ -296,7 +299,6 @@ void process_adc_results(const uint8_t *buffer, uint32_t length) {
 
         s_min[logical_channel] = std::min(s_min[logical_channel], value);
         s_max[logical_channel] = std::max(s_max[logical_channel], value);
-        ++s_total_adc_samples;
         ++s_interval_adc_samples;
 
         ++s_decimation_counter;

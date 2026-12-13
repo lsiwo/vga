@@ -9,7 +9,7 @@ captures/
 *.rgb
 *.csv
 .pio/
-.vscode/.browse.c_cpp.db*
+.vscode/.browse/c_cpp.db*
 .vscode/c_cpp_properties.json
 firmware/build/
 firmware/sdkconfig
@@ -22,6 +22,7 @@ fpga/tb_capture
 fpga/tb_writer
 fpga/tb_writer_overflow
 fpga/tb_pipeline
+fpga/tb_vga_640x480
 *.vcd
 build/
 dist/

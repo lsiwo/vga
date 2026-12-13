@@ -37,5 +37,7 @@ Install Icarus Verilog and run:
     vvp tb_writer_overflow
     iverilog -g2012 -Wall -o tb_pipeline tb/tb_vga_capture_pipeline.v rtl/vga_capture_pipeline.v rtl/vga_capture_core.v rtl/vga_frame_writer.v
     vvp tb_pipeline
+    iverilog -g2012 -Wall -o tb_vga_640x480 tb/tb_vga_capture_640x480.v rtl/vga_capture_pipeline.v rtl/vga_capture_core.v rtl/vga_frame_writer.v
+    vvp tb_vga_640x480
 
-The tests use reduced timing profiles and synthetic pixels. They validate RTL logic only, not a physical VGA signal or DDR3 board.
+The reduced tests check control logic. The 640x480 test drives standard 800×525 timing and checks 307,200 active RGB writes in simulation. All tests use synthetic digital signals; they do not validate analog VGA front-end, clock recovery, DDR3 hardware or a physical board.

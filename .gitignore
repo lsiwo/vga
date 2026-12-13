@@ -18,3 +18,7 @@ firmware/managed_components/
 .DS_Store
 Thumbs.db
 *.swp
+fpga/tb_capture
+*.vcd
+build/
+dist/

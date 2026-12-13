@@ -29,5 +29,7 @@ Install Icarus Verilog and run:
     vvp tb_capture
     iverilog -g2012 -Wall -o tb_writer tb/tb_vga_frame_writer.v rtl/vga_frame_writer.v
     vvp tb_writer
+    iverilog -g2012 -Wall -o tb_writer_overflow tb/tb_vga_frame_writer_overflow.v rtl/vga_frame_writer.v
+    vvp tb_writer_overflow
 
 The tests use reduced timing profiles and synthetic pixels. They validate RTL logic only, not a physical VGA signal or DDR3 board.

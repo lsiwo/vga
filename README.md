@@ -1,8 +1,8 @@
 # VGA Capture
 
-Проект для приёма и исследования аналогового VGA-сигнала. Репозиторий содержит диагностическую прошивку ESP32-S3, Windows GUI, Python CLI, бинарный протокол, FPGA active-video crop core и документацию.
+Проект для приёма и исследования аналогового VGA-сигнала. Репозиторий содержит диагностическую прошивку ESP32-S3, Windows GUI, Python CLI, бинарный протокол, FPGA active-video crop core, FIFO-backed frame writer и документацию.
 
-**Текущий статус:** программно проверенная alpha. Полноценный live VGA frame capture пока не заявляется: для него ещё требуется выбрать и собрать конкретную плату с тремя одновременными ADC, FPGA, frame buffer и быстрым host-интерфейсом.
+**Текущий статус:** программно проверенная alpha. Полноценный live VGA frame capture пока не заявляется: для него ещё требуется выбрать и собрать конкретную плату с тремя одновременными ADC, FPGA, DDR3 frame buffers и быстрым host-интерфейсом.
 
 ## Уже реализовано
 
@@ -11,14 +11,15 @@
 - Windows GUI: выбор COM-порта, подключение, телеметрия, предпросмотр кадров, PNG/RAW, CSV samples и демонстрационный режим.
 - Python CLI для headless-запуска и диагностики.
 - Синтетический кадр генерируется без платы.
-- FPGA RTL crop core и тестовый стенд для проверки активного окна.
+- FPGA RTL crop core с синхронизацией HSYNC/VSYNC и RGB.
+- FIFO-backed frame writer с write-ready/write-valid интерфейсом к внешнему контроллеру памяти.
 - CI: Python tests, Windows GUI executable, firmware build, RTL simulation.
 
 ## Структура
 
 - firmware/ — ESP-IDF firmware for ESP32-S3.
 - host/ — Windows GUI, Python CLI and protocol library.
-- fpga/ — active-video capture RTL and testbench.
+- fpga/ — active-video crop core, frame writer and testbenches.
 - hardware/ — VGA diagnostic input, safety notes and full-capture reference architecture.
 - docs/ — protocol, theory, calibration and release gates.
 - scripts/ — Windows setup and launch helpers.
@@ -54,6 +55,8 @@ CLI режим:
     cd fpga
     iverilog -g2012 -o tb_capture tb/tb_vga_capture_core.v rtl/vga_capture_core.v
     vvp tb_capture
+
+Полный набор RTL-тестов и аппаратные ограничения описаны в fpga/README.md.
 
 ## Safety
 

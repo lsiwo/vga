@@ -20,6 +20,7 @@ Thumbs.db
 *.swp
 fpga/tb_capture
 fpga/tb_writer
+fpga/tb_writer_overflow
 *.vcd
 build/
 dist/

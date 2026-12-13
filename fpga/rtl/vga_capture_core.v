@@ -23,21 +23,31 @@ module vga_capture_core #(
     localparam integer V_ACTIVE_START = V_SYNC + V_BACK_PORCH;
     localparam integer V_ACTIVE_END = V_ACTIVE_START + V_ACTIVE;
 
-    reg hsync_d, vsync_d;
+    reg hsync_meta, hsync_sync, hsync_d;
+    reg vsync_meta, vsync_sync, vsync_d;
+    reg [7:0] red_d1, red_d2, green_d1, green_d2, blue_d1, blue_d2;
     reg [10:0] h_count, line_count;
     reg in_active_frame;
-    wire hsync_fall = hsync_d && !hsync_n;
-    wire vsync_fall = vsync_d && !vsync_n;
+    wire hsync_fall = hsync_d && !hsync_sync;
+    wire vsync_fall = vsync_d && !vsync_sync;
 
     always @(posedge pixel_clk or negedge reset_n) begin
         if (!reset_n) begin
-            hsync_d <= 1'b1; vsync_d <= 1'b1;
+            hsync_meta <= 1'b1; hsync_sync <= 1'b1; hsync_d <= 1'b1;
+            vsync_meta <= 1'b1; vsync_sync <= 1'b1; vsync_d <= 1'b1;
+            red_d1 <= 0; red_d2 <= 0; green_d1 <= 0; green_d2 <= 0;
+            blue_d1 <= 0; blue_d2 <= 0;
             h_count <= 0; line_count <= 0; in_active_frame <= 1'b0;
             pixel_valid <= 1'b0; pixel_x <= 0; pixel_y <= 0;
             pixel_red <= 0; pixel_green <= 0; pixel_blue <= 0;
             frame_start <= 1'b0; frame_done <= 1'b0; captured_pixels <= 0;
         end else begin
-            hsync_d <= hsync_n; vsync_d <= vsync_n;
+            // Two-flop sync path; delay RGB by the same two clocks for alignment.
+            hsync_meta <= hsync_n; hsync_sync <= hsync_meta; hsync_d <= hsync_sync;
+            vsync_meta <= vsync_n; vsync_sync <= vsync_meta; vsync_d <= vsync_sync;
+            red_d1 <= red; red_d2 <= red_d1;
+            green_d1 <= green; green_d2 <= green_d1;
+            blue_d1 <= blue; blue_d2 <= blue_d1;
             pixel_valid <= 1'b0; frame_start <= 1'b0; frame_done <= 1'b0;
             if (vsync_fall) begin
                 line_count <= 0; h_count <= 0;
@@ -58,7 +68,7 @@ module vga_capture_core #(
                     pixel_valid <= 1'b1;
                     pixel_x <= h_count - H_ACTIVE_START;
                     pixel_y <= line_count - V_ACTIVE_START;
-                    pixel_red <= red; pixel_green <= green; pixel_blue <= blue;
+                    pixel_red <= red_d2; pixel_green <= green_d2; pixel_blue <= blue_d2;
                     captured_pixels <= captured_pixels + 1'b1;
                 end
             end

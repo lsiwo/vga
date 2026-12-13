@@ -120,7 +120,7 @@ void send_error(uint16_t error_code) {
     (void)send_packet(kPacketTypeError, 0, 0, 0, 0, payload, sizeof(payload));
 }
 
-void IRAM_ATTR hsync_isr(void * /*arg*/) {
+void hsync_isr(void * /*arg*/) {
     const int64_t now = esp_timer_get_time();
     portENTER_CRITICAL_ISR(&s_sync_mux);
     if (s_last_hsync_us > 0 && now > s_last_hsync_us) {
@@ -135,7 +135,7 @@ void IRAM_ATTR hsync_isr(void * /*arg*/) {
     portEXIT_CRITICAL_ISR(&s_sync_mux);
 }
 
-void IRAM_ATTR vsync_isr(void * /*arg*/) {
+void vsync_isr(void * /*arg*/) {
     const int64_t now = esp_timer_get_time();
     portENTER_CRITICAL_ISR(&s_sync_mux);
     if (s_last_vsync_us > 0 && now > s_last_vsync_us) {
@@ -186,7 +186,7 @@ esp_err_t init_sync_inputs() {
         return err;
     }
 
-    err = gpio_install_isr_service(ESP_INTR_FLAG_IRAM);
+    err = gpio_install_isr_service(0);
     if (err != ESP_OK && err != ESP_ERR_INVALID_STATE) {
         return err;
     }

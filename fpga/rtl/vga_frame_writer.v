@@ -23,7 +23,9 @@ module vga_frame_writer #(
     reg capture_active, frame_pending;
 
     wire pop = (count != 0) && write_ready;
-    wire start_ok = frame_start && (count == 0) && !frame_pending;
+    // A new frame may start only after the previous frame has fully drained.
+    // Also reject starts during active capture, even if the FIFO happens to be empty.
+    wire start_ok = frame_start && !capture_active && (count == 0) && !frame_pending;
     wire accept_pixel = pixel_valid && (capture_active || start_ok);
     wire push = accept_pixel && ((count < FIFO_DEPTH) || pop);
 
@@ -52,8 +54,8 @@ module vga_frame_writer #(
                     address_reg <= FRAME_BASE_ADDR;
                     frame_pixel_count <= 0;
                 end else begin
+                    // Reject the new start without aborting the frame already in progress.
                     frame_start_rejected <= 1'b1;
-                    capture_active <= 1'b0;
                 end
             end
 

@@ -23,6 +23,8 @@ vga_frame_writer queues cropped 24-bit pixels in a synchronous FIFO and exposes:
 - overflow and frame_start_rejected error flags
 - frame_pixel_count for the current/last frame
 
+A rejected overlapping frame_start does not abort the frame currently being captured. A new frame is accepted only when capture is inactive and all queued writes from the previous frame have drained.
+
 This is not a DDR3 controller. A production integration must connect it to a verified DDR3 controller, implement ping-pong frame buffers and ensure the FIFO cannot overflow at the selected memory bandwidth.
 
 ## Simulation
@@ -35,6 +37,8 @@ Install Icarus Verilog and run:
     vvp tb_writer
     iverilog -g2012 -Wall -o tb_writer_overflow tb/tb_vga_frame_writer_overflow.v rtl/vga_frame_writer.v
     vvp tb_writer_overflow
+    iverilog -g2012 -Wall -o tb_writer_overlap tb/tb_vga_frame_writer_overlap.v rtl/vga_frame_writer.v
+    vvp tb_writer_overlap
     iverilog -g2012 -Wall -o tb_pipeline tb/tb_vga_capture_pipeline.v rtl/vga_capture_pipeline.v rtl/vga_capture_core.v rtl/vga_frame_writer.v
     vvp tb_pipeline
     iverilog -g2012 -Wall -o tb_vga_640x480 tb/tb_vga_capture_640x480.v rtl/vga_capture_pipeline.v rtl/vga_capture_core.v rtl/vga_frame_writer.v

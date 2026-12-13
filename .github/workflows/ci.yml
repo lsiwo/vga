@@ -85,6 +85,11 @@ jobs:
         run: |
           iverilog -g2012 -Wall -o tb_writer_overflow tb/tb_vga_frame_writer_overflow.v rtl/vga_frame_writer.v
           vvp tb_writer_overflow
+      - name: Compile and run overlapping frame-start testbench
+        working-directory: fpga
+        run: |
+          iverilog -g2012 -Wall -o tb_writer_overlap tb/tb_vga_frame_writer_overlap.v rtl/vga_frame_writer.v
+          vvp tb_writer_overlap
       - name: Compile and run integrated pipeline testbench
         working-directory: fpga
         run: |

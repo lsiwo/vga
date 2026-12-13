@@ -25,6 +25,8 @@ vga_frame_writer queues cropped 24-bit pixels in a synchronous FIFO and exposes:
 
 A rejected overlapping frame_start does not abort the frame currently being captured. A new frame is accepted only when capture is inactive and all queued writes from the previous frame have drained.
 
+The writer uses a single clock domain. clk, pixel_valid, and the memory-controller handshake must be synchronous to the same clock. A real DDR/SDRAM controller in another clock domain needs an asynchronous FIFO or a clock-domain bridge; do not wire unrelated clocks directly.
+
 This is not a DDR3 controller. A production integration must connect it to a verified DDR3 controller, implement ping-pong frame buffers and ensure the FIFO cannot overflow at the selected memory bandwidth.
 
 ## Simulation
@@ -39,9 +41,11 @@ Install Icarus Verilog and run:
     vvp tb_writer_overflow
     iverilog -g2012 -Wall -o tb_writer_overlap tb/tb_vga_frame_writer_overlap.v rtl/vga_frame_writer.v
     vvp tb_writer_overlap
+    iverilog -g2012 -Wall -o tb_writer_full_rate tb/tb_vga_frame_writer_full_rate.v rtl/vga_frame_writer.v
+    vvp tb_writer_full_rate
     iverilog -g2012 -Wall -o tb_pipeline tb/tb_vga_capture_pipeline.v rtl/vga_capture_pipeline.v rtl/vga_capture_core.v rtl/vga_frame_writer.v
     vvp tb_pipeline
     iverilog -g2012 -Wall -o tb_vga_640x480 tb/tb_vga_capture_640x480.v rtl/vga_capture_pipeline.v rtl/vga_capture_core.v rtl/vga_frame_writer.v
     vvp tb_vga_640x480
 
-The reduced tests check control logic. The 640x480 test drives standard 800×525 timing and checks 307,200 active RGB writes in simulation. All tests use synthetic digital signals; they do not validate analog VGA front-end, clock recovery, DDR3 hardware or a physical board.
+The reduced tests check control logic. The 640x480 test drives standard 800x525 timing and checks 307,200 active RGB writes in simulation. All tests use synthetic digital signals; they do not validate analog VGA front-end, clock recovery, DDR3 hardware or a physical board.

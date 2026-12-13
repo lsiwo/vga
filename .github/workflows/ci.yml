@@ -3,7 +3,6 @@ on:
   push:
     branches: [main, "**"]
   pull_request:
-
 jobs:
   host-tests:
     runs-on: ubuntu-latest
@@ -21,7 +20,6 @@ jobs:
       - name: Run host tests
         working-directory: host
         run: python -m pytest -q
-
   windows-app:
     runs-on: windows-latest
     steps:
@@ -42,7 +40,6 @@ jobs:
           path: dist/VGA-Capture-Studio.exe
           if-no-files-found: error
           retention-days: 30
-
   firmware-build:
     runs-on: ubuntu-latest
     steps:
@@ -61,7 +58,6 @@ jobs:
           path: firmware/.pio/build/esp32-s3-devkitc-1/firmware.bin
           if-no-files-found: error
           retention-days: 30
-
   fpga-simulation:
     runs-on: ubuntu-latest
     steps:
@@ -90,6 +86,11 @@ jobs:
         run: |
           iverilog -g2012 -Wall -o tb_writer_overlap tb/tb_vga_frame_writer_overlap.v rtl/vga_frame_writer.v
           vvp tb_writer_overlap
+      - name: Compile and run full-rate FIFO testbench
+        working-directory: fpga
+        run: |
+          iverilog -g2012 -Wall -o tb_writer_full_rate tb/tb_vga_frame_writer_full_rate.v rtl/vga_frame_writer.v
+          vvp tb_writer_full_rate
       - name: Compile and run integrated pipeline testbench
         working-directory: fpga
         run: |

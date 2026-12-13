@@ -21,6 +21,7 @@ Thumbs.db
 fpga/tb_capture
 fpga/tb_writer
 fpga/tb_writer_overflow
+fpga/tb_pipeline
 *.vcd
 build/
 dist/

@@ -85,3 +85,8 @@ jobs:
         run: |
           iverilog -g2012 -Wall -o tb_writer_overflow tb/tb_vga_frame_writer_overflow.v rtl/vga_frame_writer.v
           vvp tb_writer_overflow
+      - name: Compile and run integrated pipeline testbench
+        working-directory: fpga
+        run: |
+          iverilog -g2012 -Wall -o tb_pipeline tb/tb_vga_capture_pipeline.v rtl/vga_capture_pipeline.v rtl/vga_capture_core.v rtl/vga_frame_writer.v
+          vvp tb_pipeline

@@ -1,25 +1,23 @@
 # VGA Capture
 
-Проект для приёма и исследования аналогового VGA-сигнала. Репозиторий содержит диагностическую прошивку ESP32-S3, Windows GUI, Python CLI, бинарный протокол, FPGA active-video crop core, FIFO-backed frame writer и документацию.
+Проект для приёма и исследования аналогового VGA-сигнала. Репозиторий содержит диагностическую прошивку ESP32-S3, Windows GUI, Python CLI, бинарный протокол, FPGA crop core, FIFO-backed frame writer и документацию.
 
 **Текущий статус:** программно проверенная alpha. Полноценный live VGA frame capture пока не заявляется: для него ещё требуется выбрать и собрать конкретную плату с тремя одновременными ADC, FPGA, DDR3 frame buffers и быстрым host-интерфейсом.
 
 ## Уже реализовано
-
 - ESP32-S3 диагностирует HSYNC/VSYNC и низкочастотные уровни RGB.
 - UART-протокол с sequence number и CRC32.
-- Windows GUI: выбор COM-порта, подключение, телеметрия, предпросмотр кадров, PNG/RAW, CSV samples и демонстрационный режим.
+- Windows GUI: COM-порт, телеметрия, предпросмотр кадров, PNG/RAW, CSV samples и демо.
 - Python CLI для headless-запуска и диагностики.
-- Синтетический кадр генерируется без платы.
 - FPGA RTL crop core с синхронизацией HSYNC/VSYNC и RGB.
-- FIFO-backed frame writer с write-ready/write-valid интерфейсом к внешнему контроллеру памяти.
+- FIFO-backed frame writer с write-ready/write-valid интерфейсом.
+- Интегрированный crop-to-FIFO pipeline wrapper.
 - CI: Python tests, Windows GUI executable, firmware build, RTL simulation.
 
 ## Структура
-
 - firmware/ — ESP-IDF firmware for ESP32-S3.
 - host/ — Windows GUI, Python CLI and protocol library.
-- fpga/ — active-video crop core, frame writer and testbenches.
+- fpga/ — crop core, frame writer, pipeline wrapper and testbenches.
 - hardware/ — VGA diagnostic input, safety notes and full-capture reference architecture.
 - docs/ — protocol, theory, calibration and release gates.
 - scripts/ — Windows setup and launch helpers.
@@ -59,7 +57,6 @@ CLI режим:
 Полный набор RTL-тестов и аппаратные ограничения описаны в fpga/README.md.
 
 ## Safety
-
 - Только собственный VGA-источник и собственная аппаратура.
 - Никогда не подключать VGA RGB/HSYNC/VSYNC напрямую к GPIO или ADC.
 - VGA pin 9 (+5 V DDC) не использовать для питания платы.

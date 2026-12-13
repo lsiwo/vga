@@ -12,7 +12,8 @@
 - [x] Python CLI for headless use.
 - [x] Parameterized FPGA active-video crop core and sync/RGB alignment.
 - [x] FIFO-backed generic frame writer with memory-controller handshake.
-- [x] Self-checking RTL tests for active-window crop, FIFO ordering, frame reset, overflow and frame-start rejection.
+- [x] Integrated crop-to-FIFO pipeline wrapper.
+- [x] Self-checking RTL tests for crop, FIFO ordering, frame reset, overflow and pipeline integration.
 - [x] CI for Python tests, Windows GUI packaging, ESP32-S3 firmware and RTL simulation.
 
 ## v0.3 — hardware design freeze

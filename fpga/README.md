@@ -19,9 +19,12 @@ vga_frame_writer queues cropped 24-bit pixels in a synchronous FIFO and exposes:
 - write_valid / write_ready
 - write_addr (byte address, increments by 4)
 - write_data (0x00RRGGBB)
-- frame_complete after the final queued write has been accepted
+- frame_complete after the final queued write has been accepted (also pulses for invalid frames)
+- frame_ok pulses with frame_complete only for a nonempty frame without dropped pixels of the configured length; the integrated pipeline bounds writes to H_ACTIVE × V_ACTIVE
 - overflow and frame_start_rejected error flags
 - frame_pixel_count for the current/last frame
+
+The crop core closes an interrupted capture when VSYNC arrives early. Consumers must publish/read out only frames with frame_ok. A memory controller that accepts writes before making them visible still needs its own completion fence.
 
 A rejected overlapping frame_start does not abort the frame currently being captured. A new frame is accepted only when capture is inactive and all queued writes from the previous frame have drained.
 
@@ -48,4 +51,7 @@ Install Icarus Verilog and run:
     iverilog -g2012 -Wall -o tb_vga_640x480 tb/tb_vga_capture_640x480.v rtl/vga_capture_pipeline.v rtl/vga_capture_core.v rtl/vga_frame_writer.v
     vvp tb_vga_640x480
 
-The reduced tests check control logic. The 640x480 test drives standard 800x525 timing and checks 307,200 active RGB writes in simulation. All tests use synthetic digital signals; they do not validate analog VGA front-end, clock recovery, DDR3 hardware or a physical board.
+    iverilog -g2012 -Wall -o tb_recovery tb/tb_vga_capture_recovery.v rtl/vga_capture_pipeline.v rtl/vga_capture_core.v rtl/vga_frame_writer.v
+    vvp tb_recovery
+
+The recovery test checks that overflow and truncated frames are rejected without poisoning the next frame. The reduced tests check control logic. The 640x480 test drives standard 800x525 timing and checks 307,200 active RGB writes in simulation. All tests use synthetic digital signals; they do not validate analog VGA front-end, clock recovery, DDR3 hardware or a physical board.

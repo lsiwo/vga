@@ -1,23 +1,42 @@
 # VGA Capture Host
 
-Python 3.10+ application for reading serial packets, previewing frames and saving data.
+Python 3.10+ desktop application for Windows/Linux. VGA Capture Studio provides serial-port selection, live telemetry, frame preview, PNG/RAW saving, CSV sample logging and a synthetic demo mode.
 
-## Windows install
+## Windows install and launch
 
-Run PowerShell from repository root:
+From repository root, open PowerShell:
 
     powershell -ExecutionPolicy Bypass -File scripts/windows-setup.ps1
+    scripts\windows-run.bat
 
-## Simulation without hardware
+Or run directly:
 
-    scripts\windows-simulate.bat
+    host\.venv\Scripts\python.exe host\app.py
 
-This creates a synthetic 160x120 RGB frame and verifies the host decoder/image writer only. It is not a hardware capture.
+## Demo mode
 
-## ESP32-S3 diagnostic firmware
+Click **Запустить демонстрацию**. It creates a synthetic 160×120 RGB image and saves it to the selected captures folder. This checks the GUI and image writer only; no VGA source is connected.
 
-    host\.venv\Scripts\python.exe host\viewer.py --port COM5 --baud 2000000 --out captures
+## Connect ESP32-S3 diagnostic firmware
 
-Replace COM5 with the actual USB-UART port. Use --no-window to disable preview, --no-raw to skip raw frame output, and --max-frames 10 to stop after ten received frames.
+1. Connect the ESP32-S3 board over USB.
+2. Select its COM port and baud rate (default 2,000,000).
+3. Click **Подключить устройство**.
+4. The app displays HSYNC/VSYNC and ADC telemetry and saves sample blocks to samples.csv.
 
-Current ESP32-S3 firmware sends low-rate RGB monitor samples and sync telemetry, not actual frame packets. The viewer already supports FRAME packets from the future FPGA transport.
+The current ESP32-S3 firmware sends low-rate RGB monitor samples and sync telemetry, not actual VGA frames. The frame preview becomes a live hardware view only after the external ADC/FPGA capture path and frame transport are implemented and tested.
+
+## Command-line viewer
+
+For headless use or automation:
+
+    host\.venv\Scripts\python.exe host\viewer.py --simulate --no-window --out captures
+    host\.venv\Scripts\python.exe host\viewer.py --port COM5 --baud 2000000 --out captures --no-window
+
+## Output files
+
+- frame_*.png — decoded frame preview.
+- frame_*.raw — original frame payload when RAW saving is enabled.
+- samples.csv — low-rate ADC diagnostic samples.
+
+A synthetic demo frame is never labelled as a physical VGA capture.

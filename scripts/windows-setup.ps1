@@ -10,5 +10,6 @@ if (-not (Test-Path $Venv)) { py -3 -m venv $Venv }
 $Python = Join-Path $Venv "Scripts\python.exe"
 & $Python -m pip install --upgrade pip
 & $Python -m pip install -r (Join-Path $HostDir "requirements.txt")
-Write-Host "VGA Capture host installed." -ForegroundColor Green
-Write-Host "Run: $Python $HostDir\viewer.py --simulate --out $Root\captures"
+Write-Host ""
+Write-Host "VGA Capture Studio installed." -ForegroundColor Green
+Write-Host "Launch: $Root\scripts\windows-run.bat"

@@ -1,39 +1,44 @@
 # VGA Capture
 
-Проект для приёма и исследования аналогового VGA-сигнала. Репозиторий содержит диагностическую прошивку ESP32-S3, Python-приложение для Windows/Linux, бинарный протокол, FPGA active-video crop core и документацию.
+Проект для приёма и исследования аналогового VGA-сигнала. Репозиторий содержит диагностическую прошивку ESP32-S3, Windows GUI, Python CLI, бинарный протокол, FPGA active-video crop core и документацию.
 
 **Текущий статус:** программно проверенная alpha. Полноценный live VGA frame capture пока не заявляется: для него ещё требуется выбрать и собрать конкретную плату с тремя одновременными ADC, FPGA, frame buffer и быстрым host-интерфейсом.
 
 ## Уже реализовано
+
 - ESP32-S3 диагностирует HSYNC/VSYNC и низкочастотные уровни RGB.
 - UART-протокол с sequence number и CRC32.
-- Python viewer принимает телеметрию, sample blocks и FRAME-пакеты, сохраняет PNG/RAW.
+- Windows GUI: выбор COM-порта, подключение, телеметрия, предпросмотр кадров, PNG/RAW, CSV samples и демонстрационный режим.
+- Python CLI для headless-запуска и диагностики.
 - Синтетический кадр генерируется без платы.
 - FPGA RTL crop core и тестовый стенд для проверки активного окна.
-- CI: Python tests, firmware build, RTL simulation.
+- CI: Python tests, Windows GUI executable, firmware build, RTL simulation.
 
 ## Структура
+
 - firmware/ — ESP-IDF firmware for ESP32-S3.
-- host/ — Python viewer and protocol library.
+- host/ — Windows GUI, Python CLI and protocol library.
 - fpga/ — active-video capture RTL and testbench.
 - hardware/ — VGA diagnostic input, safety notes and full-capture reference architecture.
 - docs/ — protocol, theory, calibration and release gates.
-- scripts/ — Windows setup and simulation helpers.
+- scripts/ — Windows setup and launch helpers.
 
 ## Windows quick start
 
 Требуется Python 3.10+.
 
     powershell -ExecutionPolicy Bypass -File scripts/windows-setup.ps1
-    scripts\windows-simulate.bat
+    scripts\windows-run.bat
 
-Симуляция создаёт искусственный PNG-кадр. Она проверяет только host-программу, а не физический VGA-вход.
+Для демонстрации интерфейса нажми «Запустить демонстрацию». Это синтетическое изображение, не реальный сигнал VGA.
 
 ## ESP32-S3 diagnostic board
 
-    host\.venv\Scripts\python.exe host\viewer.py --port COM5 --baud 2000000 --out captures
+Подключи плату по USB, выбери COM-порт в приложении VGA Capture Studio и нажми «Подключить устройство». Текущая прошивка передаёт sync telemetry и low-rate RGB samples, а не полноценные видеокадры.
 
-Замените COM5 на свой порт. Прошивка ESP32-S3 пока отправляет sync telemetry и low-rate RGB samples, а не полноценные кадры.
+CLI режим:
+
+    host\.venv\Scripts\python.exe host\viewer.py --port COM5 --baud 2000000 --out captures
 
 ## Firmware build
 
@@ -51,6 +56,7 @@
     vvp tb_capture
 
 ## Safety
+
 - Только собственный VGA-источник и собственная аппаратура.
 - Никогда не подключать VGA RGB/HSYNC/VSYNC напрямую к GPIO или ADC.
 - VGA pin 9 (+5 V DDC) не использовать для питания платы.

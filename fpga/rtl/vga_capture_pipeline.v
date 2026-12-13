@@ -26,7 +26,8 @@ module vga_capture_pipeline #(
     output wire overflow,
     output wire frame_start_rejected,
     output wire [31:0] frame_pixel_count,
-    output wire [FIFO_ADDR_BITS:0] fifo_level
+    output wire [FIFO_ADDR_BITS:0] fifo_level,
+    output wire frame_ok
 );
     wire pixel_valid;
     wire [9:0] pixel_x, pixel_y;
@@ -63,7 +64,8 @@ module vga_capture_pipeline #(
 
     vga_frame_writer #(
         .FIFO_ADDR_BITS(FIFO_ADDR_BITS),
-        .FRAME_BASE_ADDR(FRAME_BASE_ADDR)
+        .FRAME_BASE_ADDR(FRAME_BASE_ADDR),
+        .EXPECTED_PIXELS(H_ACTIVE * V_ACTIVE)
     ) frame_writer (
         .clk(pixel_clk),
         .reset_n(reset_n),
@@ -79,6 +81,7 @@ module vga_capture_pipeline #(
         .overflow(overflow),
         .frame_start_rejected(frame_start_rejected),
         .frame_pixel_count(frame_pixel_count),
-        .fifo_level(fifo_level)
+        .fifo_level(fifo_level),
+        .frame_ok(frame_ok)
     );
 endmodule

@@ -101,3 +101,8 @@ jobs:
         run: |
           iverilog -g2012 -Wall -o tb_vga_640x480 tb/tb_vga_capture_640x480.v rtl/vga_capture_pipeline.v rtl/vga_capture_core.v rtl/vga_frame_writer.v
           vvp tb_vga_640x480
+      - name: Compile and run frame recovery testbench
+        working-directory: fpga
+        run: |
+          iverilog -g2012 -Wall -o tb_recovery tb/tb_vga_capture_recovery.v rtl/vga_capture_pipeline.v rtl/vga_capture_core.v rtl/vga_frame_writer.v
+          vvp tb_recovery

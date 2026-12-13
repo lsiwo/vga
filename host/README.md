@@ -40,3 +40,11 @@ For headless use or automation:
 - samples.csv — low-rate ADC diagnostic samples.
 
 A synthetic demo frame is never labelled as a physical VGA capture.
+
+## Синтетическая проверка VGA v1
+
+Из каталога host запустите `python transport_check.py`. Генератор прогоняет RGB24
+640×480 через настоящие кодер и декодер; один кадр пропускается, один повреждается,
+следующие должны быть приняты без сдвига последовательности. Для чистого прогона
+используйте `--clean`. Показатели скорости относятся только к обработке в памяти:
+это не тест UART, USB, Ethernet, платы или оконного приложения.

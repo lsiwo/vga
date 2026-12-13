@@ -16,7 +16,7 @@
 - firmware/ — ESP-IDF firmware for ESP32-S3.
 - host/ — Python viewer and protocol library.
 - fpga/ — active-video capture RTL and testbench.
-- hardware/ — VGA diagnostic input and safety notes.
+- hardware/ — VGA diagnostic input, safety notes and full-capture reference architecture.
 - docs/ — protocol, theory, calibration and release gates.
 - scripts/ — Windows setup and simulation helpers.
 

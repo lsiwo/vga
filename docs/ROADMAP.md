@@ -15,8 +15,8 @@
 - [ ] Board-level FPGA top module, timing constraints and pin map.
 
 ## v0.3 — hardware design freeze
-- [ ] Select an exact FPGA development board with documented IO bank voltage and external frame memory.
-- [ ] Select three simultaneous ADC channels with sufficient analog bandwidth and input range.
+- [x] Shortlist Sipeed Tang Primer 20K Dock as FPGA platform candidate (revision/pinout freeze still required).
+- [x] Shortlist 3 × AD9280 8-bit/32-MSPS ADCs as RGB channel candidates (analog and timing validation still required).
 - [ ] Design wideband RGB front-end, clamp/bias, clocking and sync conditioning against component datasheets.
 - [ ] Define a high-throughput host link and frame format; UART remains telemetry-only.
 - [ ] Produce schematic, PCB files, orderable BOM and assembly notes.

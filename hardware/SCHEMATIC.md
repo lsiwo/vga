@@ -1,78 +1,69 @@
-# Входной VGA-каскад — учебная референс-схема
+# VGA input — diagnostic reference, not a fabrication-ready schematic
 
-**Назначение:** подключение только к собственному VGA-источнику. Схема не является гальванически изолированным измерителем и не предназначена для подключения к неизвестным линиям.
+**Use only with your own VGA source and test equipment.** This is not an isolated measurement instrument.
 
-## Разъём VGA DE-15 (female)
+## DE-15 connector
 
-| Контакт | Сигнал | Подключение |
+| Pin | Signal | Use |
 |---:|---|---|
-| 1 | Red | RGB-вход R через 75 Ω termination и защиту |
-| 2 | Green | RGB-вход G через 75 Ω termination и защиту |
-| 3 | Blue | RGB-вход B через 75 Ω termination и защиту |
-| 6 | Red return | Аналоговая земля AGND |
-| 7 | Green return | AGND |
-| 8 | Blue return | AGND |
-| 13 | HSYNC | Делитель/защита → LM311 → ESP32-S3 GPIO12 |
-| 14 | VSYNC | Делитель/защита → LM311 → ESP32-S3 GPIO13 |
-| 9 | +5 V DDC | **Не подключать** |
-| 12, 15 | DDC SDA/SCL | Не используются в этой версии |
+| 1 | Red | 75-ohm terminated RGB monitor input |
+| 2 | Green | 75-ohm terminated RGB monitor input |
+| 3 | Blue | 75-ohm terminated RGB monitor input |
+| 6, 7, 8 | RGB returns | Analog ground, controlled star point |
+| 13 | HSYNC | Divider/protection then LM311 comparator to ESP32-S3 GPIO12 |
+| 14 | VSYNC | Divider/protection then LM311 comparator to ESP32-S3 GPIO13 |
+| 9 | +5 V DDC | Do not connect |
+| 12, 15 | DDC | Not used |
 
-## RGB-канал (повторить 3 раза)
+## Low-bandwidth RGB monitor path (repeat R/G/B)
 
     VGA R/G/B ──┬── RTERM 75 Ω, 1% ── AGND
                 |
-                └── RIN 1 kΩ ──●────── Ux OPA356 (+IN)
-                               |
-                               ├── DLOW 1N4148: анод AGND, катод ●
-                               └── DCLAMP BAT54S: защитные диоды к AGND и +3V3
+                └── RIN 1 kΩ ──●──── Ux OPA356 (+IN)
+                               ├── CIN 22 nF ── AGND
+                               ├── DLOW 1N4148 clamp to AGND
+                               └── BAT54S clamp to AGND/+3V3
 
     Ux OPA356:
       (-IN) ── RG 10 kΩ ── AGND
       OUT  ── RF 30.1 kΩ ── (-IN)
       OUT  ── ROUT 100 Ω ── ESP32-S3 ADC1 GPIO
-      V+   ── +3V3
-      V−   ── AGND
-      100 nF между V+ и AGND у каждой микросхемы
+      V+ ── +3V3; V- ── AGND; 100 nF local bypass
 
-- Номинальный VGA RGB: приблизительно 0…0,7 В на нагрузке 75 Ω. Резистор RTERM=75 Ω обеспечивает правильную нагрузку источника.
-- Усиление неинвертирующего каскада: 1 + 30.1k/10k ≈ 4.01, целевой выход — примерно 0…2,8 В.
-- RIN=1 kΩ и CIN=22 nF образуют ФНЧ с частотой среза около 6,7 кГц. Он усредняет видеосигнал для низкоскоростного ADC и подавляет aliasing; пиксельную информацию этот тракт намеренно не сохраняет.
-- OPA356 выбран как широкополосный rail-to-rail усилитель; разводка должна быть короткой, с непрерывной землёй и локальной развязкой. На макетных проводах полноценная полоса VGA не гарантируется.
-- 1N4148/BAT54S — вспомогательная защита от выбросов, а не разрешение подавать произвольное напряжение. Не допускайте длительного отрицательного или перенапряжённого сигнала.
-- GPIO1/2/3 — ADC1_CH0/CH1/CH2 на типовом ESP32-S3. Проверьте pinout конкретного модуля.
+- Nominal VGA RGB is approximately 0…0.7 V into 75 Ω; RTERM terminates the source.
+- Non-inverting gain is approximately 4.01; nominal output about 0…2.8 V.
+- RIN/CIN form a low-pass near 6.7 kHz. This deliberately averages video for the ESP32-S3 low-rate ADC and destroys pixel-level information. It is not the full-resolution capture path.
+- Verify OPA356 input common-mode, output swing, supply limits, stability and protection against its current datasheet and exact PCB layout before assembly. This text is not a PCB fabrication package.
+- DLOW/BAT54S are secondary transient clamps only. A complete protection network must be validated against source fault levels and ADC absolute maximum ratings.
 
-## Sync-канал (повторить для HSYNC и VSYNC)
+## Sync monitor path (repeat for HSYNC/VSYNC)
 
     VGA HSYNC/VSYNC ── R1 10 kΩ ──●── R3 1 kΩ ── LM311 (+IN)
-                                  |
                                   ├── R2 20 kΩ ── GND
-                                  ├── DLOW 1N4148 к GND (ограничение отрицательных выбросов)
-                                  └── BAT54S к GND/+3V3 (ограничение положительных выбросов)
+                                  ├── DLOW clamp to GND
+                                  └── BAT54S clamp to GND/+3V3
 
-    LM311 (питание +5 V):
-      (+IN)  ← делитель VGA sync
-      (−IN)  ← VREF 1.65 V (10 kΩ / 10 kΩ от +3V3, 100 nF к GND)
+    LM311, 5 V supply:
+      (+IN) ← divided sync
+      (-IN) ← VREF 1.65 V from 10k/10k divider, 100 nF to GND
       Emitter → GND
-      Collector → ESP32-S3 GPIO через pull-up 4.7 kΩ к +3V3
+      Collector → GPIO, 4.7 kΩ pull-up to +3V3
 
-При стандартном TTL sync 0…5 В делитель 10k/20k даёт около 0…3,33 В на входе компаратора. Сигнал на GPIO формируется открытым коллектором с подтяжкой к 3,3 В. Полярность компаратора должна сохранять активный LOW импульс; firmware считает отрицательный фронт началом sync.
+For nominal 0…5 V TTL sync, 10k/20k gives approximately 0…3.33 V at the comparator input. Verify the comparator polarity and actual output at the GPIO; firmware counts falling edges. LM311 gets regulated +5 V from the board supply, never VGA pin 9. Use 100 nF local bypass.
 
-LM311 питается от отдельной чистой линии +5 В (например, от проверенного USB/DC-DC питания платы), но **не от VGA pin 9**. Все земли соединяются в одной точке AGND/GND после проверки питания. Развязка LM311: 100 нФ у каждого корпуса.
+## Full-resolution capture architecture (not yet a complete board design)
 
-## Питание и разводка
+A separate path is required: three simultaneous 8-bit ADC channels, wideband analog front ends, common low-jitter pixel clock, FPGA with suitable IO banks, at least one frame buffer, and a high-throughput host link. One RGB24 640x480 frame is 921,600 bytes; UART at 2 Mbaud is telemetry-only.
 
-- +3V3 для OPA356 и подтяжек sync — стабилизированная линия ESP32-S3, если её токового запаса достаточно; иначе отдельный малошумящий LDO 3,3 В.
-- +5 V для LM311 — от USB/DC-DC источника платы, не с VGA-разъёма.
-- Поставить 10 µF + 100 nF на входе каждой локальной шины.
-- AGND RGB-терминаций вести коротко к аналоговой земле. Не прокладывать рядом с UART, DC/DC и тактовыми цепями.
-- На плате предусмотреть тестовые точки: R_IN, G_IN, B_IN, R_ADC, G_ADC, B_ADC, HSYNC_3V3, VSYNC_3V3, AGND, +3V3, +5V.
+The FPGA RTL in fpga/rtl is only an active-window crop core. ADC selection, PLL, memory controller, USB/PCIe transport, pin constraints and PCB layout remain board-specific engineering tasks. Do not fabricate from this document alone.
 
-## Контроль перед первым подключением
+## First power-on checks
 
-1. Без VGA-источника проверьте отсутствие короткого замыкания между шинами питания и землёй.
-2. Включите плату без VGA и измерьте +3V3/+5V.
-3. Подайте на каждый RGB-вход тестовый сигнал только от собственного генератора через 75 Ω и проверьте, что выход OPA356 не превышает примерно 2,8 В.
-4. Подайте sync 0…5 В от генератора с общей землёй и убедитесь, что на GPIO уровни остаются 0…3,3 В и импульс активен LOW.
-5. Только после этого подключайте собственный VGA-источник.
+1. VGA disconnected: check shorts between rails and ground.
+2. Power board and verify all rails.
+3. Confirm VGA pin 9 is not connected to board power.
+4. Use a known generator and oscilloscope to verify RGB monitor outputs stay within the ESP32-S3 ADC range.
+5. Verify sync comparator output is 0…3.3 V before GPIO connection.
+6. Only then connect your own VGA source.
 
-**Не использовать прямое соединение VGA с GPIO/ADC.** Если параметры источника неизвестны, сначала измерьте его осциллографом с корректной нагрузкой 75 Ω.
+Never connect VGA RGB/sync directly to MCU or FPGA GPIO/ADC pins.

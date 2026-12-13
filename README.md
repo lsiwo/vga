@@ -1,51 +1,62 @@
 # VGA Capture
 
-Учебный проект для безопасного исследования собственного VGA-источника: мониторинг HSYNC/VSYNC, низкоскоростное измерение RGB, UART и Python viewer.
+Проект для приёма и исследования аналогового VGA-сигнала. Репозиторий содержит диагностическую прошивку ESP32-S3, Python-приложение для Windows/Linux, бинарный протокол, FPGA active-video crop core и документацию.
 
-Статус: 0.1.0-alpha. ESP32-S3 сейчас работает как диагностический монитор. Встроенный ADC не обеспечивает полноценный захват 640x480@60; кадровые пакеты поддерживаются host-программой для будущего внешнего ADC/FPGA этапа.
+**Текущий статус:** программно проверенная alpha. Полноценный live VGA frame capture пока не заявляется: для него ещё требуется выбрать и собрать конкретную плату с тремя одновременными ADC, FPGA, frame buffer и быстрым host-интерфейсом.
+
+## Уже реализовано
+- ESP32-S3 диагностирует HSYNC/VSYNC и низкочастотные уровни RGB.
+- UART-протокол с sequence number и CRC32.
+- Python viewer принимает телеметрию, sample blocks и FRAME-пакеты, сохраняет PNG/RAW.
+- Синтетический кадр генерируется без платы.
+- FPGA RTL crop core и тестовый стенд для проверки активного окна.
+- CI: Python tests, firmware build, RTL simulation.
 
 ## Структура
-- firmware/ — ESP-IDF firmware для ESP32-S3.
-- host/ — Python viewer, протокол и тесты.
-- hardware/ — безопасный входной каскад и BOM.
-- docs/ — теория VGA, протокол, калибровка и roadmap.
+- firmware/ — ESP-IDF firmware for ESP32-S3.
+- host/ — Python viewer and protocol library.
+- fpga/ — active-video capture RTL and testbench.
+- hardware/ — VGA diagnostic input and safety notes.
+- docs/ — protocol, theory, calibration and release gates.
+- scripts/ — Windows setup and simulation helpers.
 
-## Быстрый старт host
+## Windows quick start
+
 Требуется Python 3.10+.
 
-    cd host
-    python -m venv .venv
-    python -m pip install -r requirements.txt -r requirements-dev.txt
-    python viewer.py --simulate --no-window --out ../captures
-    python -m pytest -q
+    powershell -ExecutionPolicy Bypass -File scripts/windows-setup.ps1
+    scripts\windows-simulate.bat
 
-Для платы: python viewer.py --port COM5 --baud 2000000 --out ../captures. На Linux укажите /dev/ttyUSB0 вместо COM5.
+Симуляция создаёт искусственный PNG-кадр. Она проверяет только host-программу, а не физический VGA-вход.
 
-## Сборка firmware
-Установите PlatformIO Core и ESP-IDF toolchain:
+## ESP32-S3 diagnostic board
+
+    host\.venv\Scripts\python.exe host\viewer.py --port COM5 --baud 2000000 --out captures
+
+Замените COM5 на свой порт. Прошивка ESP32-S3 пока отправляет sync telemetry и low-rate RGB samples, а не полноценные кадры.
+
+## Firmware build
 
     cd firmware
     pio run
     pio run -t upload
     pio device monitor -b 2000000
 
-Плата по умолчанию — esp32-s3-devkitc-1. Сверьте UART0 GPIO43/44 и ADC GPIO1/2/3 с pinout вашей платы.
+Плата по умолчанию — esp32-s3-devkitc-1. Перед подключением сверяйте GPIO и ревизию платы.
 
-## Безопасность
-- Подключать только собственный VGA-источник.
-- Никогда не подключать VGA RGB/HSYNC/VSYNC напрямую к GPIO/ADC: обязателен входной каскад hardware/SCHEMATIC.md.
-- VGA pin 9 (+5 V DDC) не подключать к плате; DDC 12/15 не используются.
-- Проверить напряжения мультиметром/осциллографом до подключения источника.
+## FPGA simulation
 
-## Ограничения
-ESP-IDF 5.2 для ESP32-S3 задаёт верхний предел ADC continuous около 83 333 преобразований/с. Текущая прошивка настроена на 80 000 преобразований/с суммарно по трём каналам. Это мониторинг уровней и синхронизации, не пиксельный захват. Для 640x480@60 нужен внешний быстрый ADC и FPGA/аппаратная логика синхронизации и буферизации.
+    cd fpga
+    iverilog -g2012 -o tb_capture tb/tb_vga_capture_core.v rtl/vga_capture_core.v
+    vvp tb_capture
 
-## Документы
-- hardware/SCHEMATIC.md
-- hardware/BOM.md
-- docs/PROTOCOL.md
-- docs/THEORY.md
-- docs/CALIBRATION.md
-- docs/ROADMAP.md
+## Safety
+- Только собственный VGA-источник и собственная аппаратура.
+- Никогда не подключать VGA RGB/HSYNC/VSYNC напрямую к GPIO или ADC.
+- VGA pin 9 (+5 V DDC) не использовать для питания платы.
+- hardware/SCHEMATIC.md описывает диагностический low-bandwidth monitor path, не законченный full-speed RGB capture input.
+- Полноценный аналоговый вход должен проектироваться под конкретные ADC datasheets, диапазон, termination, clamp, bias и clocking.
 
-Лицензия пока не назначена; права на повторное использование отдельно не предоставлены.
+Полный релиз требует реального VGA test pattern capture, проверенной схемы и физического тестирования. См. docs/ROADMAP.md.
+
+Лицензия пока не назначена.

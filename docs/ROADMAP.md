@@ -1,36 +1,34 @@
-# Roadmap
+# Roadmap and release gates
 
-## v0.1.0-alpha — диагностический прототип
+## v0.1.0-alpha — diagnostic prototype (published)
+- [x] ESP32-S3 low-rate RGB monitoring and HSYNC/VSYNC counters.
+- [x] UART protocol with sequence number and CRC32.
+- [x] Python receiver, sample CSV, PNG/RAW frame receiver.
+- [x] Host tests and ESP32-S3 CI build.
 
-- [x] Безопасный референс-вход RGB и sync.
-- [x] ESP32-S3 ADC1 continuous DMA на трёх каналах, с ограничением частоты по SOC.
-- [x] HSYNC/VSYNC counters и измерение периодов.
-- [x] UART 2 Mbaud и общий протокол с CRC32.
-- [x] Python decoder, CSV sampling log, PNG/RAW frame receiver.
-- [x] Unit-тесты host-протокола и CI.
-- [ ] Реальные измерения на собранной плате — требуется физическое оборудование.
+## v0.2 — host and RTL foundation
+- [x] Windows setup/simulation scripts.
+- [x] Parameterized FPGA active-video crop core.
+- [x] Reduced-timing RTL testbench.
+- [x] CI job for Icarus Verilog simulation.
+- [ ] ADC calibration to millivolts and host waveform plots.
+- [ ] Board-level FPGA top module, timing constraints and pin map.
 
-## v0.2 — измерительный стенд
+## v0.3 — hardware design freeze
+- [ ] Select an exact FPGA development board with documented IO bank voltage and external frame memory.
+- [ ] Select three simultaneous ADC channels with sufficient analog bandwidth and input range.
+- [ ] Design wideband RGB front-end, clamp/bias, clocking and sync conditioning against component datasheets.
+- [ ] Define a high-throughput host link and frame format; UART remains telemetry-only.
+- [ ] Produce schematic, PCB files, orderable BOM and assembly notes.
+- [ ] Run timing analysis and verify ADC-to-FPGA setup/hold margin.
 
-- [ ] Сверить реальные GPIO/ADC характеристики выбранной ESP32-S3 платы.
-- [ ] Добавить ADC calibration driver и перевод raw в mV.
-- [ ] Добавить осциллограмму RGB/HSYNC/VSYNC в host UI.
-- [ ] Добавить сохранение диагностических пакетов и отчёт калибровки.
+## v1.0 — full VGA capture
+- [ ] FPGA captures 640x480@60 from a known test pattern.
+- [ ] Frame buffer and reliable host transport.
+- [ ] Windows viewer displays live frames and sync/clock diagnostics.
+- [ ] Long-duration capture test, CRC/drop-frame metrics and documented recovery.
+- [ ] Hardware tests with measured waveforms and a tested assembled board.
 
-## v0.3 — внешний ADC
+## Release gate
 
-- [ ] Выбрать конкретный ADC с datasheet и допустимым входным диапазоном.
-- [ ] Разработать тактирование/PLL, синхронизацию пиксельной частоты и active-video gate.
-- [ ] Рассчитать интерфейс ADC → FPGA/MCU по timing budget.
-- [ ] Проверить уровни IO, setup/hold, clock jitter и пропускную способность памяти.
-
-## v1.0 — кадровый захват
-
-- [ ] FPGA захват RGB и crop porch/sync интервалов.
-- [ ] Frame buffer и передача кадрового пакета v1 (или согласованное расширение протокола).
-- [ ] Проверка 640×480@60 на собственном тестовом источнике.
-- [ ] Измерения потерь кадров, CRC, jitter и устойчивости UART/USB/альтернативного интерфейса.
-
-## Критерии готовности
-
-Нельзя объявлять полный VGA capture готовым только по успешной компиляции firmware или host. Нужны подтверждённые электрические измерения, корректная синхронизация, тестовые кадры с известным pattern, отсутствие повреждения входов и проверка потерь данных.
+A successful CI build is not proof of working hardware. v1.0 requires a real capture of a known VGA pattern, verified pixel geometry/colour, stable sync, measured electrical margins and sustained frame transport. No hardware is called tested until it has physically been built and measured.

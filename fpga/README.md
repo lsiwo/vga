@@ -32,6 +32,10 @@ The writer uses a single clock domain. clk, pixel_valid, and the memory-controll
 
 This is not a DDR3 controller. A production integration must connect it to a verified DDR3 controller, implement ping-pong frame buffers and ensure the FIFO cannot overflow at the selected memory bandwidth.
 
+## Low-resolution UART preview
+
+`vga_uart_top.v` uses the crop core with a separate small frame buffer and UART output. See [integration and test instructions](../docs/UART-PREVIEW.md).
+
 ## Simulation
 
 Install Icarus Verilog and run:

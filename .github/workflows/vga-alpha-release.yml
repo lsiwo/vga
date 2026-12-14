@@ -1,0 +1,54 @@
+name: VGA UART alpha release
+on:
+  push:
+    branches: [vga-uart-preview]
+    paths: ['.github/workflows/vga-alpha-release.yml']
+permissions:
+  contents: read
+concurrency:
+  group: vga-uart-alpha-1
+  cancel-in-progress: false
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y iverilog
+          python -m pip install -r host/requirements-dev.txt
+      - run: |
+          (cd host && python -m pytest -q)
+          sh scripts/check-uart-preview.sh --png /tmp/vga-test.png
+          python scripts/package-release.py --example /tmp/vga-test.png --out VGA-Capture-Studio-v0.3.0-alpha.1.zip
+          sha256sum VGA-Capture-Studio-v0.3.0-alpha.1.zip > SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: VGA-alpha-package
+          path: |
+            VGA-Capture-Studio-v0.3.0-alpha.1.zip
+            SHA256SUMS.txt
+            RELEASE-NOTES.md
+          if-no-files-found: error
+  release:
+    needs: package
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: VGA-alpha-package
+      - name: Publish alpha from this commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha256sum -c SHA256SUMS.txt
+          gh release create v0.3.0-alpha.1 --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" --prerelease --title "VGA Capture Studio v0.3.0-alpha.1" \
+            --notes-file RELEASE-NOTES.md VGA-Capture-Studio-v0.3.0-alpha.1.zip SHA256SUMS.txt

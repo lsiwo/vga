@@ -1,0 +1,83 @@
+name: VGA Studio Windows portable
+on:
+  push:
+    branches: [vga-studio-portable]
+    paths: ['.github/workflows/vga-portable-release.yml']
+permissions:
+  contents: read
+concurrency:
+  group: vga-studio-portable-release
+  cancel-in-progress: false
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          architecture: x64
+      - name: Install dependencies and test host
+        run: |
+          python -m pip install -r host/requirements-dev.txt pyinstaller==6.16.0
+          Push-Location host
+          python -m pytest -q
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Pop-Location
+      - name: Build and package Windows app
+        run: |
+          python scripts/windows-icon.py studio.ico
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m PyInstaller --noconfirm --clean --onedir --windowed --name VGA-Capture-Studio --contents-directory program --icon studio.ico --hidden-import=serial.tools.list_ports host/app.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $payload = 'dist/VGA-Capture-Studio'
+          Copy-Item docs/WINDOWS-PORTABLE.md "$payload/READ-ME.md"
+          Copy-Item prototype/VGA-Capture.html "$payload/program/VGA-Capture.html"
+          Set-Content -Path "$payload/SOURCE-COMMIT.txt" -Value $env:GITHUB_SHA
+          $zip = 'VGA-Capture-Studio-v0.4.0-alpha.1-Windows-x64-Portable.zip'
+          Compress-Archive -Path $payload -DestinationPath $zip
+          $hash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLowerInvariant()
+          Set-Content -Path SHA256SUMS.txt -Value "$hash  $zip" -Encoding ascii
+      - name: Launch the extracted EXE and verify PNG and RAW
+        run: |
+          Expand-Archive -Path VGA-Capture-Studio-v0.4.0-alpha.1-Windows-x64-Portable.zip -DestinationPath 'portable test'
+          $root = (Resolve-Path 'portable test/VGA-Capture-Studio').Path
+          if (!(Test-Path "$root/program") -or !(Test-Path "$root/READ-ME.md")) { throw 'Missing portable payload' }
+          $proc = Start-Process -FilePath "$root/VGA-Capture-Studio.exe" -WorkingDirectory "$root" -ArgumentList @('--self-test','smoke') -PassThru
+          if (!$proc.WaitForExit(45000)) {
+            Stop-Process -Id $proc.Id -ErrorAction SilentlyContinue
+            throw 'Windows app smoke test timed out'
+          }
+          $report = Join-Path $root 'smoke/result.txt'
+          if (!(Test-Path $report)) { throw "Missing self-test output; EXE exit code $($proc.ExitCode)" }
+          Get-Content $report
+          if ($proc.ExitCode -ne 0 -or (Get-Content $report -Raw).Trim() -ne 'OK 0.4.0-alpha.1') { throw 'EXE smoke test failed' }
+          if ((Get-ChildItem "$root/smoke/demo_*.raw").Length -ne 57600) { throw 'Unexpected raw size' }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: VGA-Studio-Portable-Windows
+          path: |
+            VGA-Capture-Studio-v0.4.0-alpha.1-Windows-x64-Portable.zip
+            SHA256SUMS.txt
+            PORTABLE-RELEASE.md
+          if-no-files-found: error
+  release:
+    needs: windows
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: VGA-Studio-Portable-Windows
+      - name: Publish the tested archive
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha256sum -c SHA256SUMS.txt
+          gh release create v0.4.0-alpha.1 --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" --prerelease --title "VGA Capture Studio v0.4.0-alpha.1 · Windows Portable" \
+            --notes-file PORTABLE-RELEASE.md VGA-Capture-Studio-v0.4.0-alpha.1-Windows-x64-Portable.zip SHA256SUMS.txt

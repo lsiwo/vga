@@ -15,7 +15,7 @@ Or run directly:
 
 ## Demo mode
 
-Click **Запустить демонстрацию**. It creates a synthetic 160×120 RGB image and saves it to the selected captures folder. This checks the GUI and image writer only; no VGA source is connected.
+Click **Запустить демонстрацию**. It creates a synthetic 160×120 RGB image. Click «Сохранить кадр» to save it to the selected captures folder. This checks the GUI and image writer only; no VGA source is connected.
 
 ## Connect ESP32-S3 diagnostic firmware
 

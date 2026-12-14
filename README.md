@@ -31,6 +31,8 @@
 - scripts/ — Windows setup and launch helpers.
 
 ## Windows quick start
+Для Windows x64 без Python используйте [Portable ZIP](https://github.com/lsiwo/vga/releases/tag/v0.4.0-alpha.1): подробности в [инструкции](docs/WINDOWS-PORTABLE.md). Ниже приведён запуск из исходников.
+
 
 Требуется Python 3.10+.
 

@@ -12,7 +12,6 @@ import threading
 import time
 import tkinter as tk
 import traceback
-from collections import deque
 from datetime import datetime, timezone
 from pathlib import Path
 from tkinter import filedialog, ttk
@@ -21,6 +20,7 @@ from PIL import Image, ImageTk
 from viewer import make_demo_packet
 from vga_capture.formatting import format_frequency
 from vga_capture.image import frame_to_image
+from vga_capture.stream_health import StreamHealth
 from vga_capture.protocol import (PacketDecoder, PacketType, ProtocolError,
                                   decode_sample_block, decode_telemetry)
 
@@ -56,9 +56,10 @@ class SerialReader(threading.Thread):
                     data = connection.read(min(8192, connection.in_waiting or 1))
                     byte_count += len(data)
                     if data:
+                        received_at = time.monotonic()
                         for packet in decoder.feed(data):
                             try:
-                                self.events.put_nowait(("packet", packet))
+                                self.events.put_nowait(("packet", (packet, received_at)))
                             except queue.Full:
                                 dropped += 1
                         self.metrics = (byte_count, decoder.packets_decoded, decoder.crc_errors,
@@ -82,7 +83,9 @@ class VgaCaptureApp:
         self.image = self.photo = self.packet = None
         self.resize_job = None
         self.frames = 0
-        self.frame_times: deque[float] = deque(maxlen=200)
+        self.health = StreamHealth()
+        self.link_state = None
+        self.link_open = False
         self.port_map: dict[str, str] = {}
         self.port = tk.StringVar()
         self.baud = tk.StringVar(value="2000000")
@@ -98,6 +101,7 @@ class VgaCaptureApp:
         self.hsync = tk.StringVar(value="—")
         self.vsync = tk.StringVar(value="—")
         self.adc = tk.StringVar(value="—")
+        self.telemetry_status = tk.StringVar(value="Нет телеметрии")
         self.rgb = tk.StringVar(value="—")
         self.uart = [tk.StringVar(value="0") for _ in range(5)]
         self._build()
@@ -218,6 +222,7 @@ class VgaCaptureApp:
         self.label(panel, var=self.frame_info, fg=MUTED, size=9).pack(anchor="w", padx=12, pady=(3, 9))
 
         rows = (("HSYNC · частота строк", self.hsync), ("VSYNC · частота кадров источника", self.vsync),
+                ("Телеметрия · состояние", self.telemetry_status),
                 ("ADC · выборок в секунду", self.adc), ("RGB · диапазоны ADC", self.rgb),
                 ("UART · принято байт", self.uart[0]), ("Пакеты с корректным CRC", self.uart[1]),
                 ("Ошибки CRC32", self.uart[2]), ("Неверные заголовки", self.uart[3]),
@@ -322,7 +327,10 @@ class VgaCaptureApp:
         self.frame_info.set("Кадр не получен")
         self.source.set(f"UART / {port}")
         self.frames = 0
-        self.frame_times.clear()
+        self.health = StreamHealth()
+        self.link_state = None
+        self.link_open = False
+        self.telemetry_status.set("Нет телеметрии")
         self.frame_total.set("0")
         for var in (self.resolution, self.rate, self.hsync, self.vsync, self.adc, self.rgb):
             var.set("—")
@@ -347,7 +355,6 @@ class VgaCaptureApp:
         self.packet = packet
         if not demo:
             self.frames += 1
-            self.frame_times.append(time.monotonic())
             self.frame_total.set(str(self.frames))
         self.source.set("ДЕМО / ТЕСТОВЫЙ КАДР" if demo else "UART / ВХОДЯЩИЙ КАДР")
         self.resolution.set(f"{packet.width} × {packet.height}")
@@ -404,44 +411,66 @@ class VgaCaptureApp:
                 kind, value = self.events.get_nowait()
                 if kind == "connected":
                     if self.worker and not self.worker.stop_event.is_set():
+                        self.link_open = True
                         self.status.set(f"{value}: открыт, ожидание данных")
                     self.log_message(f"{value} открыт.")
                 elif kind == "packet":
-                    self.handle_packet(value)
+                    self.handle_packet(*value)
                 elif kind == "error":
                     self.status.set("Ошибка UART. Подробности в журнале.")
                     self.log_message(f"Ошибка UART: {value}")
                 elif kind == "stopped":
                     self.set_metrics(value)
                     self.worker = None
+                    self.link_open = False
                     self.set_busy(False)
                     self.connect_button.configure(state="normal", text="Подключить")
                     if not self.status.get().startswith("Ошибка UART"):
                         self.status.set("UART отключён")
                     self.rate.set("—")
+                    self.telemetry_status.set("Порт закрыт")
+                    if self.health.last_frame is not None:
+                        self.source.set("UART / ПОСЛЕДНИЙ КАДР · ПОРТ ЗАКРЫТ")
                     self.log_message("Порт закрыт.")
         except queue.Empty:
             pass
         if self.worker is not None:
             self.set_metrics(self.worker.metrics)
-            cutoff = time.monotonic() - 2
-            while self.frame_times and self.frame_times[0] < cutoff:
-                self.frame_times.popleft()
-            if len(self.frame_times) > 1:
-                span = self.frame_times[-1] - self.frame_times[0]
-                if span > 0:
-                    self.rate.set(f"{(len(self.frame_times) - 1) / span:.1f}")
-                else:
-                    self.rate.set("—")
-            else:
-                self.rate.set("—")
+            if self.link_open and not self.worker.stop_event.is_set():
+                self.refresh_stream_status(time.monotonic())
         self.root.after(60, self.poll)
 
-    def handle_packet(self, packet) -> None:
+    def refresh_stream_status(self, now: float) -> None:
+        state = self.health.state(now)
+        labels = {
+            "live": "Кадры поступают по UART",
+            "telemetry": "Телеметрия поступает, свежих видеокадров нет",
+            "stalled": "UART открыт, данные перестали поступать",
+            "waiting": "UART открыт, ожидание данных",
+        }
+        if state != self.link_state:
+            self.link_state = state
+            self.status.set(labels[state])
+        if state == "live":
+            self.source.set("UART / ВХОДЯЩИЙ КАДР")
+        elif self.health.last_frame is not None:
+            age = max(0, now - self.health.last_frame)
+            self.source.set(f"UART / ПОСЛЕДНИЙ КАДР · {age:.0f} с назад")
+        else:
+            self.source.set("UART / ТОЛЬКО ДИАГНОСТИКА" if state == "telemetry" else "UART / НЕТ КАДРА")
+        last = self.health.last_telemetry
+        self.telemetry_status.set(
+            "Нет телеметрии" if last is None else
+            "Обновляется" if self.health.fresh(last, now) else f"Последние данные {max(0, now - last):.0f} с назад"
+        )
+        rate = self.health.rate(now)
+        self.rate.set(f"{rate:.1f}" if rate is not None else "—")
+
+    def handle_packet(self, packet, received_at: float) -> None:
         try:
             if packet.packet_type == PacketType.FRAME:
                 self.show_frame(packet, demo=False)
-                self.status.set("Кадры поступают по UART")
+                self.health.frame(received_at)
             elif packet.packet_type == PacketType.TELEMETRY:
                 data = decode_telemetry(packet.payload)
                 self.hsync.set(format_frequency(data.hsync_period_us))
@@ -452,9 +481,7 @@ class VgaCaptureApp:
                         ((data.red_min,data.red_max), (data.green_min,data.green_max), (data.blue_min,data.blue_max))))
                 else:
                     self.rgb.set("—")
-                if not self.frames:
-                    self.source.set("UART / ТОЛЬКО ДИАГНОСТИКА")
-                    self.status.set("Телеметрия поступает, видеокадров нет")
+                self.health.telemetry(received_at)
             elif packet.packet_type == PacketType.SAMPLE_BLOCK and self.csv_on.get():
                 block = decode_sample_block(packet.payload)
                 folder = self.output_folder()
@@ -481,6 +508,64 @@ class VgaCaptureApp:
         self.root.destroy()
 
 
+def check_serial_ui(app) -> None:
+    """Подставной UART: штатные reader, декодер и виджеты, без COM-устройства."""
+    from unittest.mock import patch
+    from vga_capture.protocol import TELEMETRY, encode_packet
+
+    telemetry = encode_packet(PacketType.TELEMETRY, TELEMETRY.pack(
+        100, 0, 0, 32, 16667, 1000, 0, 1, 0, 2, 0, 3, 10
+    ))
+    frame = encode_packet(PacketType.FRAME, b"123", sequence=2, width=1, height=1, pixel_format=2)
+    damaged = frame[:-1] + bytes((frame[-1] ^ 1,))
+    recovered = encode_packet(PacketType.FRAME, b"456", sequence=3, width=1, height=1, pixel_format=2)
+    reader = SerialReader("FAKE-COM", 2000000, queue.Queue())
+    chunks = iter((telemetry, frame, telemetry, damaged + recovered))
+
+    class FakePort:
+        in_waiting = 8192
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_exc):
+            return False
+
+        def read(self, _size):
+            result = next(chunks, b"")
+            if not result:
+                reader.stop()
+            return result
+
+    with patch("serial.Serial", return_value=FakePort()), patch(
+            "time.monotonic", side_effect=(10.0, 11.0, 13.0, 14.0)):
+        reader.run()
+    if reader.metrics[1:] != (4, 1, 0, 0):
+        raise AssertionError(f"Неверные счётчики UART: {reader.metrics}")
+
+    app.refresh_stream_status(9)
+    if app.link_state != "waiting":
+        raise AssertionError("До первого пакета должен быть режим ожидания")
+    expected = iter(("telemetry", "live", "telemetry", "live"))
+    while not reader.events.empty():
+        kind, payload = reader.events.get_nowait()
+        if kind == "error":
+            raise AssertionError(payload)
+        if kind == "packet":
+            packet, timestamp = payload
+            app.handle_packet(packet, timestamp)
+            app.refresh_stream_status(timestamp)
+            if app.link_state != next(expected):
+                raise AssertionError(f"Неожиданное состояние: {app.link_state}")
+            if timestamp == 13.0 and ("ПОСЛЕДНИЙ КАДР" not in app.source.get() or not app.image):
+                raise AssertionError("Устаревший кадр не помечен либо исчез")
+    if app.packet.sequence != 3 or app.frames != 2:
+        raise AssertionError("Кадр после ошибки CRC не принят")
+    app.refresh_stream_status(16.0)
+    if app.link_state != "stalled" or app.rate.get() != "—":
+        raise AssertionError("Остановка входящих данных не обнаружена")
+
+
 def self_test(report: Path) -> int:
     """Запуск интерфейса и кнопок из собранного EXE без COM-устройства."""
     report = report.resolve()
@@ -503,6 +588,7 @@ def self_test(report: Path) -> int:
                 raise AssertionError("Неверное содержимое PNG")
         if png.with_suffix(".raw").read_bytes() != app.packet.payload:
             raise AssertionError("Неверное содержимое RAW")
+        check_serial_ui(app)
         (report / "result.txt").write_text(f"OK {VERSION}\n", encoding="utf-8")
         return 0
     except Exception:

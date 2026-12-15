@@ -33,6 +33,18 @@ jobs:
       - name: Build Windows GUI executable
         run: |
           pyinstaller --noconfirm --clean --onefile --windowed --name VGA-Capture-Studio --hidden-import=serial.tools.list_ports host/app.py
+      - name: Smoke-test the Windows GUI and fake UART
+        run: |
+          $exe = (Resolve-Path 'dist/VGA-Capture-Studio.exe').Path
+          $proc = Start-Process -FilePath $exe -ArgumentList @('--self-test','smoke-vga') -PassThru
+          if (!$proc.WaitForExit(45000)) {
+            Stop-Process -Id $proc.Id -ErrorAction SilentlyContinue
+            throw 'GUI self-test timed out'
+          }
+          Get-Content smoke-vga/result.txt
+          if ($proc.ExitCode -ne 0 -or (Get-Content smoke-vga/result.txt -Raw).Trim() -ne 'OK 0.4.0-alpha.1') {
+            throw 'GUI self-test failed'
+          }
       - name: Upload Windows application
         uses: actions/upload-artifact@v4
         with:

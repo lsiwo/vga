@@ -1,0 +1,11 @@
+Внутренние компоненты (не нужно запускать вручную):
+- RTL-SDR Blog V1.4.1, rtl_tcp.exe и rtlsdr.dll. GPL-2.0-or-later;
+  отдельный локальный процесс только на 127.0.0.1.
+  https://github.com/rtlsdrblog/rtl-sdr-blog/tree/V1.4.1
+  https://github.com/rtlsdrblog/rtl-sdr-blog/releases/tag/V1.4.1
+- Zadig 2.9 / libwdi v1.5.1. GPL-3.0-or-later; экспортируется по кнопке,
+  не запускается автоматически.
+  https://github.com/pbatard/libwdi/tree/v1.5.1
+  https://github.com/pbatard/libwdi/releases/tag/v1.5.1
+- Внутри EXE также NumPy, Pillow, pySerial, sounddevice/PortAudio и
+  Python/Tk. Их лицензии поставляются с опубликованными исходниками/пакетами.

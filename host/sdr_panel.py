@@ -1,8 +1,6 @@
-"""Интерфейс между VGA Studio и SDR++: локальный запуск и обмен I/Q WAV."""
+"""Анализ файлов I/Q WAV."""
 from __future__ import annotations
 
-import subprocess
-import sys
 import tkinter as tk
 import wave
 from pathlib import Path
@@ -10,35 +8,19 @@ from tkinter import filedialog
 from vga_capture.iq import analyze_wav, write_demo
 
 
-def radio_executable() -> Path:
-    base = Path(sys.executable).resolve().parent if getattr(sys, "frozen", False) else Path(__file__).resolve().parents[1]
-    return base / "program" / "sdrpp" / "sdrpp.exe"
-
-
-def launch_radio() -> subprocess.Popen:
-    path = radio_executable()
-    if sys.platform != "win32":
-        raise OSError("Этот комплект рассчитан на Windows x64.")
-    if not path.is_file():
-        raise FileNotFoundError("Нет program/sdrpp/sdrpp.exe. Распакуй полный комплект.")
-    # Никаких загружаемых команд и запуска через оболочку; SDR++ ищет res и modules рядом.
-    return subprocess.Popen([str(path)], cwd=path.parent, shell=False)
-
-
 class SdrPanel:
     def __init__(self, parent, app):
         self.app = app
         self.capture_dir = None
         self.spectrum = None
-        self.process = None
         self.status = tk.StringVar(value="Открой запись I/Q или создай тестовый сигнал.")
         self.info = tk.StringVar(value="Показана относительная частота; центр приёма не угадывается.")
-        app.label(parent, "SDR++  /  радиолаборатория", size=16, bold=True).pack(anchor="w", padx=16, pady=(14,6))
+        app.label(parent, "Файлы  /  I/Q", size=16, bold=True).pack(anchor="w", padx=16, pady=(14,6))
         app.label(parent, "VGA идёт через COM. Здесь отдельный спектр RTL-SDR из файла I/Q.",
                   fg="#a0b3c7", anchor="w", wraplength=480, justify="left").pack(fill="x", padx=16)
         bar = tk.Frame(parent, bg="#151e2a")
         bar.pack(fill="x", padx=16, pady=9)
-        for title, action in (("Запустить SDR++", self.launch), ("Открыть I/Q WAV", self.open_file),
+        for title, action in (("Открыть I/Q WAV", self.open_file),
                               ("Создать демо I/Q", self.demo)):
             app.button(bar, title, action).pack(side="left", padx=(0,5))
         app.label(parent, var=self.status, anchor="w", wraplength=500, justify="left").pack(fill="x", padx=16)
@@ -47,16 +29,6 @@ class SdrPanel:
         self.plot.bind("<Configure>", lambda _event: self.draw())
         app.label(parent, var=self.info, fg="#a0b3c7", size=9, anchor="w", wraplength=500,
                   justify="left").pack(fill="x", padx=16, pady=(0,10))
-
-    def launch(self):
-        if self.process is not None and self.process.poll() is None:
-            self.status.set("SDR++ уже запущен в своём окне.")
-            return
-        try:
-            self.process = launch_radio()
-            self.status.set("SDR++ запущен. Для записи выбери «Recorder → Baseband».")
-        except OSError as exc:
-            self.status.set(str(exc))
 
     def open_file(self):
         initial = self.capture_dir or self.app.output.get()

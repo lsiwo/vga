@@ -1,0 +1,62 @@
+name: Windows native RTL SDR
+on:
+  push:
+    branches: [vga-rtl-native]
+    paths: ['.github/workflows/vga-native-rtl.yml']
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 16
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          architecture: x64
+      - name: Verified upstream components
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory -Force deps/stage/rtl,deps/stage/driver,pkg,sources | Out-Null
+          Invoke-WebRequest 'https://github.com/rtlsdrblog/rtl-sdr-blog/releases/download/V1.4.1/Release.zip' -OutFile deps/rtl.zip
+          Invoke-WebRequest 'https://github.com/pbatard/libwdi/releases/download/v1.5.1/zadig-2.9.exe' -OutFile deps/stage/driver/zadig-2.9.exe
+          if ((Get-FileHash deps/rtl.zip).Hash.ToLowerInvariant() -ne '33d843f872ff317a43cb95300d011aa44a78ca9cfc1578f40a9b91fa90b88ea5') { throw 'RTL checksum mismatch' }
+          if ((Get-FileHash deps/stage/driver/zadig-2.9.exe).Hash.ToLowerInvariant() -ne '4ecaa95df3da3621486a043aef8b3050b8bafe7c901402871e816229ef82039b') { throw 'Zadig checksum mismatch' }
+          Expand-Archive deps/rtl.zip deps/rtl
+          Copy-Item deps/rtl/x64/rtl_tcp.exe,deps/rtl/x64/rtlsdr.dll deps/stage/rtl
+      - name: Tests and build
+        run: |
+          python -m pip install -r host/requirements-dev.txt pyinstaller==6.16.0
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Push-Location host
+          python -m pytest -q
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Pop-Location
+          python scripts/windows-icon.py studio.ico
+          python -m PyInstaller --noconfirm --clean --onefile --windowed --name VGA-Capture-Studio --icon studio.ico --collect-all sounddevice --collect-data _sounddevice_data --hidden-import=serial.tools.list_ports --add-data 'deps/stage/rtl:rtl' --add-data 'deps/stage/driver:driver' host/app.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Copy-Item dist/VGA-Capture-Studio.exe,docs/RTL-START.txt,docs/RTL-COMPONENTS.txt,prototype/VGA-Capture.html pkg
+          git archive --format=zip --output=pkg/Studio-source.zip HEAD
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Invoke-WebRequest 'https://github.com/rtlsdrblog/rtl-sdr-blog/archive/refs/tags/V1.4.1.zip' -OutFile pkg/rtl-sdr-blog-V1.4.1-source.zip
+          Invoke-WebRequest 'https://github.com/pbatard/libwdi/archive/refs/tags/v1.5.1.zip' -OutFile pkg/libwdi-v1.5.1-source.zip
+          Set-Content pkg/SOURCE-COMMIT.txt $env:GITHUB_SHA
+      - name: Verify packed EXE on Windows
+        run: |
+          $p = Start-Process -FilePath (Resolve-Path pkg/VGA-Capture-Studio.exe).Path -ArgumentList @('--self-test','rtl-smoke') -Wait -PassThru
+          Get-Content rtl-smoke/result.txt
+          if ($p.ExitCode -ne 0 -or (Get-Content rtl-smoke/result.txt -Raw).Trim() -ne 'OK 0.6.0-rtl-preview.1') { throw 'EXE smoke test failed' }
+          $z='VGA-Studio-RTL-SDR-Windows-x64.zip'
+          Compress-Archive -Path 'pkg/*' -DestinationPath $z
+          Set-Content SHA256SUMS.txt "$((Get-FileHash $z).Hash.ToLowerInvariant())  $z" -Encoding ascii
+      - uses: actions/upload-artifact@v4
+        with:
+          name: VGA-Studio-RTL-SDR-Windows-x64
+          path: |
+            VGA-Studio-RTL-SDR-Windows-x64.zip
+            SHA256SUMS.txt
+          if-no-files-found: error

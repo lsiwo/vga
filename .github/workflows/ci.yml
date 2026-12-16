@@ -42,7 +42,7 @@ jobs:
             throw 'GUI self-test timed out'
           }
           Get-Content smoke-vga/result.txt
-          if ($proc.ExitCode -ne 0 -or (Get-Content smoke-vga/result.txt -Raw).Trim() -ne 'OK 0.5.0-sdr-preview.1') {
+          if ($proc.ExitCode -ne 0 -or (Get-Content smoke-vga/result.txt -Raw).Trim() -ne 'OK 0.6.0-rtl-preview.1') {
             throw 'GUI self-test failed'
           }
       - name: Upload Windows application

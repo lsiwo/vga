@@ -18,6 +18,7 @@ from tkinter import filedialog, ttk
 
 from PIL import Image, ImageTk
 from sdr_panel import SdrPanel
+from live_radio import LiveRadio
 from viewer import make_demo_packet
 from vga_capture.formatting import format_frequency
 from vga_capture.image import frame_to_image
@@ -25,7 +26,7 @@ from vga_capture.stream_health import StreamHealth
 from vga_capture.protocol import (PacketDecoder, PacketType, ProtocolError,
                                   decode_sample_block, decode_telemetry)
 
-VERSION = "0.5.0-sdr-preview.1"
+VERSION = "0.6.0-rtl-preview.1"
 BG, PANEL, INPUT, LINE = "#0d131c", "#151e2a", "#202c3c", "#2d3b4d"
 TEXT, MUTED, ACCENT, WARN = "#e9f0f8", "#a0b3c7", "#60dfc4", "#ffd17d"
 
@@ -199,8 +200,11 @@ class VgaCaptureApp:
         self.tabs.add(monitor, text="Монитор")
         self.tabs.add(diag, text="Диагностика")
         self.tabs.add(journal, text="Журнал")
+        live = tk.Frame(self.tabs, bg=PANEL)
+        self.tabs.add(live, text="Радио / RTL-SDR")
+        self.live_radio = LiveRadio(live, self)
         sdr = tk.Frame(self.tabs, bg=PANEL)
-        self.tabs.add(sdr, text="Радио / SDR++")
+        self.tabs.add(sdr, text="Файлы I/Q")
         self.sdr_panel = SdrPanel(sdr, self)
         metrics = tk.Frame(monitor, bg=BG)
         metrics.pack(fill="x", pady=(0, 8))
@@ -507,6 +511,9 @@ class VgaCaptureApp:
                 self.csv_on.set(False)
 
     def close(self) -> None:
+        if self.live_radio.rx:
+            self.live_radio.stop()
+            self.live_radio.rx.join(3.8)
         if self.worker is not None:
             self.worker.stop()
         self.root.destroy()
@@ -592,13 +599,40 @@ def self_test(report: Path) -> int:
                 raise AssertionError("Неверное содержимое PNG")
         if png.with_suffix(".raw").read_bytes() != app.packet.payload:
             raise AssertionError("Неверное содержимое RAW")
+        import time
         app.tabs.select(3)
+        app.live_radio.start(True)
+        wait_until = time.monotonic() + 2
+        while app.live_radio.latest is None and time.monotonic() < wait_until:
+            root.update()
+            time.sleep(.01)
+        if app.live_radio.latest is None or app.live_radio.latest[0] != 100_100_000:
+            raise AssertionError("Демо RTL-SDR не показало первый спектр.")
+        app.live_radio.freq.set("100.080")
+        app.live_radio.apply()
+        wait_until = time.monotonic() + 2
+        while app.live_radio.latest[0] != 100_080_000 and time.monotonic() < wait_until:
+            root.update()
+            time.sleep(.01)
+        if app.live_radio.latest[0] != 100_080_000 or not app.live_radio.canvas.find_all():
+            raise AssertionError("Демо RTL-SDR не отработало переключение частоты.")
+        app.live_radio.stop()
+        if app.live_radio.rx:
+            app.live_radio.rx.join(2)
+        app.tabs.select(4)
         app.sdr_panel.demo()
         root.update()
         spec = app.sdr_panel.spectrum
         if spec is None or spec.peak_hz != 6000 or not app.sdr_panel.plot.find_all():
             raise AssertionError("Не пройдена проверка импорта и спектра демонстрации I/Q.")
         check_serial_ui(app)
+        if getattr(sys, "frozen", False) and "--self-test" in sys.argv:
+            from vga_capture.radio import ROOT
+            required = ("rtl/rtl_tcp.exe", "rtl/rtlsdr.dll", "driver/zadig-2.9.exe")
+            for name in required:
+                # Обычный CI строит тестовый GUI без USB-пакета.
+                if (ROOT / "driver").is_dir() and (ROOT / name).read_bytes()[:2] != b"MZ":
+                    raise AssertionError(f"Не прочитан встроенный компонент: {name}")
         (report / "result.txt").write_text(f"OK {VERSION}\n", encoding="utf-8")
         return 0
     except Exception:
